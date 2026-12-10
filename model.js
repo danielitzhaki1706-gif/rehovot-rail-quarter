@@ -1,3 +1,4 @@
+import {railStudio} from './rail-study.js';
 import * as THREE from 'three';
 import {walking} from './walk-controls.js';
 import {makePlanInk} from './plan-ink.js';
@@ -221,6 +222,8 @@ async function init(){
   el('help').onclick=()=>{el('guide').hidden=!el('guide').hidden;el('help').setAttribute('aria-expanded',String(!el('guide').hidden));};
   el('reset').onclick=()=>{walk.stop();el('plot').selectedIndex=0;levels();applyFloor(false);toggleCut(false);initialFrame();};
   el('top').onclick=()=>{walk.stop();if(el('level').value||el('plot').value){const direction=state.camera.position.distanceTo(controls.target);camera.position.copy(controls.target).add(new THREE.Vector3(0,direction,.001));controls.update();}else initialFrame(true);};
+  const study=railStudio({state,switchAsset,clearOutlines,applyFloor,levels,selectPlan,toggleCut,resize,walk,initialFrame,query},await fetchJSON('rail-source.json'));
+  const deep=study.initial();if(deep){await deep;return;}
   const requested=query.get('asset'),defaultId=query.get('building')==='rail-a'&&cfg.models.some(x=>x.id==='phase-a')?'phase-a':cfg.id==='1985'&&['arch-0037','arch-0038','arch-0039'].includes(query.get('item'))?'basement-sheets':cfg.models[0].id;
   await switchAsset(cfg.models.some(a=>a.id===requested)?requested:defaultId);
 }

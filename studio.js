@@ -10,9 +10,7 @@ document.addEventListener('keydown',e=>{if(e.key==='Escape'&&!$('galleryDialog')
 // Honor links saved before the model became the homepage.
 const oldAnchor=location.hash.slice(1);
 if(oldAnchor==='gallery'){if(!$('galleryDialog').open)$('galleryDialog').showModal()}
-else if(['film','drawings','environment','cover'].includes(oldAnchor)||/^ziv-[a-z-]+$/.test(oldAnchor)||/^building=/.test(oldAnchor)){
- location.replace('./dossier.html'+location.search+location.hash);
-}
+
 if($('phaseSwitch')){
  const phaseButtons=[...$('phaseSwitch').querySelectorAll('button')];
  const phaseState=()=>{for(const b of phaseButtons){b.disabled=!$('assets').options.length;b.setAttribute('aria-pressed',String($('assets').value===b.dataset.phase))}};
