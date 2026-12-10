@@ -23,9 +23,10 @@ function applyFrame(centre,direction,radius){
 }
 function initialFrame(top=false){
   const a=state.asset,c=state.camera;
-  const target=new THREE.Vector3(...a.target);
-  const direction=new THREE.Vector3(...a.eye).sub(target);
-  const adj=Math.max(1,1.22/c.aspect);
+  const portraitPose=!top&&c.aspect<.8&&a.id==='district'&&state.config.id==='1985';
+  const target=new THREE.Vector3(...(portraitPose?[-36,42,-113]:a.target));
+  const direction=new THREE.Vector3(...(portraitPose?[62,56,-317]:a.eye)).sub(target);
+  const adj=portraitPose?1.28:state.config.id==='5090'&&c.aspect<.8?Math.min(1.36,Math.max(1,1/c.aspect)):Math.max(1,1.22/c.aspect);
   if(top)applyFrame(target,new THREE.Vector3(0,1,.0001),a.radius);
   else {c.position.copy(target).addScaledVector(direction,adj);state.controls.target.copy(target);state.controls.update();}
   state.dirty=true;
@@ -160,7 +161,7 @@ async function switchAsset(id){
   el('plotLabel').hidden=true;el('levelLabel').hidden=true;el('inside').hidden=true;
   el('clipHeight').min=a.minHeight??0;el('clipHeight').max=a.maxHeight;el('clipHeight').value=a.maxHeight*.55;toggleCut(false);
   clearOutlines();message('טוען '+a.label+'…');release(state.root);state.root=null;
-  state.scene.background.setHex(a.id==='phase-a'?0xc3cdd0:0xdde7ea);state.renderer.toneMappingExposure=a.id==='phase-a'?.85:1.04;initialFrame();const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
+  state.renderer.toneMappingExposure=a.id==='phase-a'?.85:.94;initialFrame();const loader=new GLTFLoader().setMeshoptDecoder(MeshoptDecoder);
   try{
     const g=await loader.loadAsync(a.url,e=>{if(version===state.version&&e.total)message('טוען '+Math.round(e.loaded/e.total*100)+'%');});
     for(const url of [...(a.overlay?[a.overlay]:[]),...(a.additions||[])]){
@@ -182,19 +183,25 @@ function resize(){const div=el('canvas');if(!state.renderer||!div.clientWidth||!
 async function init(){
   const fetchJSON=async url=>{const r=await fetch(url);if(!r.ok)throw Error(url+' '+r.status);return r.json();};
   [state.config,state.atlas,state.interiors]=await Promise.all([fetchJSON('models.json'),fetchJSON('atlas-data.json'),fetchJSON('interiors.json')]);
-  const cfg=state.config;if(query.has('building'))el('back').href='./index.html?building='+encodeURIComponent(query.get('building'))+'&item='+encodeURIComponent(query.get('item')||'');el('name').textContent=cfg.title;document.title=cfg.title+' · מודל אדריכלי';
+  const cfg=state.config;if(query.has('building'))el('back').href='./dossier.html?building='+encodeURIComponent(query.get('building'))+'&item='+encodeURIComponent(query.get('item')||'');el('name').textContent=cfg.title;document.title=cfg.title+' · מודל אדריכלי';
   options(el('assets'),cfg.models.map(m=>[m.id,m.label]));
   const all=allSheets();options(el('sheets'),all.map(s=>[s.item.id,s.building.name+' · '+s.item.name]));
-  const scene=state.scene=new THREE.Scene();scene.background=new THREE.Color(0xdde7ea);
+  const scene=state.scene=new THREE.Scene();// Match the model horizon at any camera inclination; shader outputs display RGB.
+  const studioSkydome=new THREE.Mesh(new THREE.SphereGeometry(8000,40,24),new THREE.ShaderMaterial({
+    side:THREE.BackSide,depthWrite:false,depthTest:false,toneMapped:false,
+    vertexShader:'varying vec3 d;void main(){d=position;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.0);}',
+    fragmentShader:'varying vec3 d;void main(){float h=normalize(d).y;vec3 haze=vec3(0.8941,0.9294,0.9255);vec3 blue=vec3(0.48,0.66,0.82);gl_FragColor=vec4(mix(haze,blue,smoothstep(0.0,0.42,h)),1.0);}'
+  }));studioSkydome.renderOrder=-100;studioSkydome.frustumCulled=false;scene.add(studioSkydome);
+  scene.fog=new THREE.Fog(0xe4edec,600,2800);
   const renderer=state.renderer=new THREE.WebGLRenderer({antialias:true,powerPreference:'high-performance'});renderer.setPixelRatio(Math.min(devicePixelRatio,1.65));
   renderer.toneMapping=THREE.ACESFilmicToneMapping;renderer.toneMappingExposure=1.04;
   const camera=state.camera=new THREE.PerspectiveCamera(40,1,.08,13000);
   el('canvas').append(renderer.domElement);renderer.domElement.setAttribute('aria-label',cfg.title);
-  const environ=new RoomEnvironment();const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(environ,.04).texture;scene.environmentIntensity=.52;environ.dispose();pmrem.dispose();
+  const environ=new RoomEnvironment();const pmrem=new THREE.PMREMGenerator(renderer);scene.environment=pmrem.fromScene(environ,.04).texture;scene.environmentIntensity=.42;environ.dispose();pmrem.dispose();
   scene.add(new THREE.HemisphereLight(0xfffaf1,0xb3a68e,1.42));
-  const sun=new THREE.DirectionalLight(0xfff3db,2.1);sun.position.set(105,180,94);scene.add(sun);
+  const sun=new THREE.DirectionalLight(0xfff3db,2.1);sun.position.set(-148,172,87);scene.add(sun);
   const controls=state.controls=new OrbitControls(camera,renderer.domElement);controls.enableDamping=true;controls.dampingFactor=.09;controls.minDistance=.85;controls.maxDistance=2300;controls.maxPolarAngle=Math.PI*.96;
-  controls.addEventListener('change',()=>{camera.near=Math.min(2.6,Math.max(.05,camera.position.distanceTo(controls.target)*.007));camera.updateProjectionMatrix();state.dirty=true;el('compass').querySelector('i').style.transform='rotate('+(-controls.getAzimuthalAngle()*180/Math.PI+(state.asset?.north||0))+'deg)';});
+  controls.addEventListener('change',()=>{studioSkydome.position.copy(camera.position);const orbitDistance=camera.position.distanceTo(controls.target);scene.fog.near=Math.max(500,orbitDistance+125);scene.fog.far=scene.fog.near+2250;camera.near=Math.min(2.6,Math.max(.05,camera.position.distanceTo(controls.target)*.007));camera.updateProjectionMatrix();state.dirty=true;el('compass').querySelector('i').style.transform='rotate('+(-controls.getAzimuthalAngle()*180/Math.PI+(state.asset?.north||0))+'deg)';});
   new ResizeObserver(resize).observe(el('stage'));resize();
   ink=makePlanInk(scene,()=>state.dirty=true);
   el('ink').onclick=()=>{const active=el('ink').getAttribute('aria-pressed')==='true';el('ink').setAttribute('aria-pressed',String(!active));if(active)ink.clear();else ink.show(roomPose()).catch(()=>message('טעינת קווי הגיליון נכשלה'));};
